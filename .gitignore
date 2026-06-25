@@ -1,0 +1,30 @@
+# Backend
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+!backend/mvnw
+!backend/mvnw.cmd
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.env.local
+frontend/.env.*.local
+
+# Environment
+.env
+*.env
+
+# IDE
+.idea/
+*.iml
+.vscode/settings.json
+
+# Docker volumes
+postgres_data/
+localstack_data/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,6 @@
+{
+  "name": "ev-schedule-optimizer",
+  "version": "1.0.0",
+  "description": "Lambda optimizer for EV Smart Charge Scheduler",
+  "main": "handler.js"
+}

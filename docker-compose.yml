@@ -1,0 +1,126 @@
+services:
+  # ─────────────────────────────────────────────
+  # Spring Boot API
+  # ─────────────────────────────────────────────
+  api:
+    build: ./backend
+    container_name: ev-api
+    ports:
+      - "8080:8080"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-evdb}
+      POSTGRES_USER: ${POSTGRES_USER:-evuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evpassword}
+      JWT_SECRET: ${JWT_SECRET:-Y2hhcmdlc2NhcGUtZXYtc2NoZWR1bGVyLWp3dC1zZWNyZXQta2V5LTMyLWJ5dGVz}
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/ev-schedule-queue
+      DYNAMO_TABLE: charging_events
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ─────────────────────────────────────────────
+  # Next.js Frontend
+  # ─────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080
+    container_name: ev-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────────
+  # PostgreSQL
+  # ─────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: ev-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-evdb}
+      POSTGRES_USER: ${POSTGRES_USER:-evuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evpassword}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-evuser} -d ${POSTGRES_DB:-evdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────────────────────────
+  # LocalStack — AWS emulation (SQS + DynamoDB + S3 + Lambda)
+  # ─────────────────────────────────────────────
+  localstack:
+    image: localstack/localstack:3
+    container_name: ev-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: sqs,dynamodb,s3,lambda
+      DEBUG: 0
+      LAMBDA_EXECUTOR: local
+    volumes:
+      - ./localstack-init:/etc/localstack/init/ready.d
+      - ./lambda:/etc/localstack/init/lambda
+      - localstack_data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ─────────────────────────────────────────────
+  # Adminer — PostgreSQL admin UI
+  # http://localhost:8888
+  # Server: postgres | User: evuser | Pass: evpassword | DB: evdb
+  # ─────────────────────────────────────────────
+  adminer:
+    image: adminer:4
+    container_name: ev-adminer
+    ports:
+      - "8888:8080"
+    depends_on:
+      - postgres
+
+  # ─────────────────────────────────────────────
+  # DynamoDB Admin — charging events viewer
+  # http://localhost:8001
+  # ─────────────────────────────────────────────
+  dynamodb-admin:
+    image: aaronshaf/dynamodb-admin
+    container_name: ev-dynamodb-admin
+    ports:
+      - "8001:8001"
+    environment:
+      DYNAMO_ENDPOINT: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  localstack_data:
